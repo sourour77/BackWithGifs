@@ -8,7 +8,6 @@ from ai_module.user_memory_db import (
     get_last_days_checkins,
     get_checkins_between,
     get_weight_history,
-    get_loyalty,
 )
 from ai_module.product_db import (
     get_product_knowledge_dict,
@@ -19,25 +18,6 @@ client = OpenAI(
     api_key=os.getenv("OPENAI_API_KEY")
 )
 
-
-LOYALTY_LEVELS = [
-    {
-        "name": "Bronze",
-        "minimum_points": 0,
-    },
-    {
-        "name": "Silver",
-        "minimum_points": 1000,
-    },
-    {
-        "name": "Gold",
-        "minimum_points": 2000,
-    },
-    {
-        "name": "Platinum",
-        "minimum_points": 5000,
-    },
-]
 
 def calculate_weight_goal_progress(
     starting_weight,
@@ -121,80 +101,7 @@ def calculate_weight_goal_progress(
         "status": status,
     }
 
-def calculate_loyalty_progress(
-    points: int,
-) -> dict:
-    points = int(points or 0)
-
-    current_level = (
-        LOYALTY_LEVELS[0]
-    )
-
-    next_level = None
-
-    for index, level in enumerate(
-        LOYALTY_LEVELS
-    ):
-        if points >= level["minimum_points"]:
-            current_level = level
-
-            # The top level has no next level (it used to keep the
-            # previous one, which made the progress divide by zero).
-            next_level = (
-                LOYALTY_LEVELS[index + 1]
-                if index + 1 < len(LOYALTY_LEVELS)
-                else None
-            )
-
-    if next_level is None:
-        return {
-            "points": points,
-            "current_level": (
-                current_level["name"]
-            ),
-            "next_level": None,
-            "points_to_next_level": 0,
-            "progress_percent": 100,
-        }
-
-    current_minimum = current_level[
-        "minimum_points"
-    ]
-
-    next_minimum = next_level[
-        "minimum_points"
-    ]
-
-    interval = (
-        next_minimum - current_minimum
-    )
-
-    progress = round(
-        (
-            (points - current_minimum)
-            / interval
-        )
-        * 100,
-        1,
-    )
-
-    return {
-        "points": points,
-        "current_level": (
-            current_level["name"]
-        ),
-        "next_level": next_level["name"],
-        "points_to_next_level": max(
-            next_minimum - points,
-            0,
-        ),
-        "progress_percent": max(
-            0,
-            min(progress, 100),
-        ),
-    }
-
-def normalize_loyalty_language(language: str | None) -> str:
+def normalize_dashboard_language(language: str | None) -> str:
     language = str(language or "ar").lower().strip()
 
     if language.startswith("fr"):
@@ -206,25 +113,6 @@ def normalize_loyalty_language(language: str | None) -> str:
     return "ar"
 
 
-def translate_loyalty_level(
-    level_name: str | None,
-    language: str,
-) -> str | None:
-    if level_name is None:
-        return None
-
-    language = normalize_loyalty_language(language)
-
-    translations = {
-        "Bronze": {"en": "Bronze", "fr": "Bronze", "ar": "برونزي"},
-        "Silver": {"en": "Silver", "fr": "Argent", "ar": "فضي"},
-        "Gold": {"en": "Gold", "fr": "Or", "ar": "ذهبي"},
-        "Platinum": {"en": "Platinum", "fr": "Platine", "ar": "بلاتيني"},
-    }
-
-    return translations.get(level_name, {}).get(language, level_name)
-
-
 def translate_weight_status(
     status: str | None,
     language: str,
@@ -232,7 +120,7 @@ def translate_weight_status(
     if status is None:
         return None
 
-    language = normalize_loyalty_language(language)
+    language = normalize_dashboard_language(language)
 
     translations = {
         "missing_data": {"en": "Missing data", "fr": "Données manquantes", "ar": "بيانات غير مكتملة"},
@@ -252,7 +140,7 @@ def translate_weight_trend(
     if trend is None:
         return None
 
-    language = normalize_loyalty_language(language)
+    language = normalize_dashboard_language(language)
 
     translations = {
         "possible_loss": {"en": "Possible weight loss", "fr": "Perte de poids possible", "ar": "احتمال فقدان الوزن"},
@@ -263,223 +151,6 @@ def translate_weight_trend(
 
     return translations.get(trend, {}).get(language, trend)
 
-def build_loyalty_message_text(
-    language: str,
-    product_name: str,
-    reward: int,
-    before: dict,
-    after: dict,
-    points_to_promotion: int,
-    points_to_free_product: int,
-) -> str:
-    language = normalize_loyalty_language(language)
-
-    current_level = before.get("current_level")
-    level_after_purchase = after.get("current_level")
-
-    next_level_after = after.get("next_level")
-
-    current_level_text = translate_loyalty_level(
-        current_level,
-        language,
-    )
-    level_after_purchase_text = translate_loyalty_level(
-        level_after_purchase,
-        language,
-    )
-    next_level_after_text = translate_loyalty_level(
-        next_level_after,
-        language,
-    )
-    points_to_next_after = after.get(
-        "points_to_next_level",
-        0,
-    )
-
-    points_after_purchase = after.get(
-        "points",
-        0,
-    )
-
-    reaches_new_level = (
-        level_after_purchase != current_level
-    )
-
-    # French
-    if language == "fr":
-        if next_level_after is None:
-            if reaches_new_level:
-                return (
-                  
-                    f"Achetez {product_name} aujourd’hui et gagnez {reward} points de fidélité ! "
-                    f"Plus que {points_to_promotion} points pour débloquer votre prochaine offre exclusive "
-                    f"et {points_to_free_product} points pour obtenir un produit gratuit."
-                )
-
-            return (
-                f"Vous êtes déjà au niveau de fidélité le plus élevé. "
-                f"L’achat de {product_name} vous rapporte {reward} points supplémentaires."
-            )
-
-        if reaches_new_level:
-            return (
-                f"L’achat de {product_name} vous rapporte {reward} points "
-                f"et vous permet d’atteindre le niveau {level_after_purchase_text}. "
-                f"Après l’achat, vous aurez {points_after_purchase} points "
-                f"et il vous manquera {points_to_next_after} points "
-                f"pour atteindre le niveau {next_level_after_text}."
-            )
-
-        return (
-            f"L’achat de {product_name} vous rapporte {reward} points. "
-            f"Après l’achat, vous aurez {points_after_purchase} points "
-            f"et il vous manquera {points_to_next_after} points "
-            f"pour atteindre le niveau {next_level_after_text}."
-        )
-
-    # English
-    if language == "en":
-        if next_level_after is None:
-            if reaches_new_level:
-                return (
-                    
-                    f"Buy {product_name} today and earn {reward} loyalty points! "
-                    f"Only {points_to_promotion} more points to unlock your next exclusive offer "
-                    f"and {points_to_free_product} points to claim a free product."
-                )
-
-            return (
-                f"You are already at the highest loyalty level. "
-                f"Buying {product_name} gives you {reward} additional points."
-            )
-
-        if reaches_new_level:
-            return (
-                f"Buying {product_name} gives you {reward} points "
-                f"and moves you to {level_after_purchase_text}. "
-                f"After the purchase, you will have {points_after_purchase} points "
-                f"and need {points_to_next_after} more points "
-                f"to reach {next_level_after_text}."
-            )
-
-        return (
-            f"Buying {product_name} gives you {reward} points. "
-            f"After the purchase, you will have {points_after_purchase} points "
-            f"and need {points_to_next_after} more points "
-            f"to reach {next_level_after_text}."
-        )
-
-    # Tunisian Arabic
-    if next_level_after is None:
-        if reaches_new_level:
-            return (
-                f"اشترِ {product_name} اليوم واربح {reward} نقطة ولاء! "
-                f"باقي لك {points_to_promotion} نقطة فقط لفتح العرض القادم، "
-                f"و{points_to_free_product} نقطة للحصول على منتج مجاني."
-            )
-
-        return (
-            f"إنتي وصلت لأعلى مستوى في برنامج الولاء. "
-            f"شراء {product_name} يعطيك {reward} نقطة إضافية."
-        )
-
-    if reaches_new_level:
-        return (
-            f"شراء {product_name} يعطيك {reward} نقطة "
-            f"ويطلعك لمستوى {level_after_purchase_text}. "
-            f"بعد الشراء باش يكون عندك {points_after_purchase} نقطة، "
-            f"ويبقالك {points_to_next_after} نقطة باش توصل "
-            f"لمستوى {next_level_after_text}."
-        )
-
-    return (
-        f"استفد من عرض {product_name} واربح {reward} نقطة ولاء. "
-        f"بعد الاستفادة من العرض باش يكون عندك {points_after_purchase} نقطة، "
-        f"وباقيلك {points_to_next_after} نقطة فقط باش توصل "
-        f"لمستوى {next_level_after_text}."
-    )
-
-def build_product_loyalty_message(
-    user_code: str,
-    product_name: str | None,
-    language: str = "ar",
-) -> dict | None:
-    if not user_code or not product_name:
-        return None
-
-    products = (
-        get_product_knowledge_dict()
-    )
-
-    product = products.get(product_name)
-
-    if not product:
-        return None
-    print("USER CODE =", user_code)
-    loyalty_row = get_loyalty(user_code) or {}
-
-    current_points = int(
-        loyalty_row.get("points") or 0
-    )
-
-    reward = int(
-        product.get(
-            "loyalty_points_reward"
-        )
-        or 0
-    )
-
-    before = calculate_loyalty_progress(
-        current_points
-    )
-
-    after = calculate_loyalty_progress(
-        current_points + reward
-    )
-
-    points_after_purchase = current_points + reward
-
-    # Same thresholds as the app's Rewards page (LoyaltyScreen.js).
-    promotion_target = 1000
-    free_product_target = 1000
-
-    points_to_promotion = max(
-        promotion_target - points_after_purchase,
-        0,
-    )
-
-    points_to_free_product = max(
-        free_product_target - points_after_purchase,
-        0,
-    )
-
-    return {
-        "product": product_name,
-        "current_points": current_points,
-        "reward_points": reward,
-        "points_after_purchase": current_points + reward,
-
-        "current_level": before["current_level"],
-
-        # After buying, what level are we heading toward?
-        "next_level": after["next_level"],
-
-    # Remaining points after the reward has been added
-        "points_to_next_level": after["points_to_next_level"],
-
-        "level_after_purchase": after["current_level"],
-        "points_to_promotion": points_to_promotion,
-        "points_to_free_product": points_to_free_product,
-        "message": build_loyalty_message_text(
-            language=language,
-            product_name=product_name,
-            reward=reward,
-            before=before,
-            after=after,
-            points_to_promotion=points_to_promotion,
-            points_to_free_product=points_to_free_product,
-        ),
-    }
 def percentage_change(
     current: float,
     previous: float,
@@ -586,7 +257,7 @@ def generate_weekly_ai_summary(
     metrics: dict,
     language: str = "ar",
 ) -> str:
-    language = normalize_loyalty_language(language)
+    language = normalize_dashboard_language(language)
 
     language_names = {
         "en": "English",
@@ -768,7 +439,7 @@ def build_dashboard(
     print("DASHBOARD PROFILE =", profile)
     print("DASHBOARD LANGUAGE =", profile.get("language"))
 
-    language = normalize_loyalty_language(
+    language = normalize_dashboard_language(
         profile.get("language")
     )
 
@@ -834,36 +505,12 @@ def build_dashboard(
             language,
         )
     )
-    loyalty_row = get_loyalty(user_code)
-
-    loyalty_progress = (
-        calculate_loyalty_progress(
-            loyalty_row.get("points", 0)
-        )
-    )
-
-    loyalty_progress["current_level_display"] = (
-        translate_loyalty_level(
-            loyalty_progress.get("current_level"),
-            language,
-        )
-    )
-
-    loyalty_progress["next_level_display"] = (
-        translate_loyalty_level(
-            loyalty_progress.get("next_level"),
-            language,
-        )
-    )
-
-
     return {
         "weight_goal_progress": (
             weight_progress
         ),
         "weekly_metrics": weekly_metrics,
         "weekly_ai_summary": weekly_summary,
-        "loyalty": loyalty_progress,
         "graphs": build_graph_data(
             current_week,
             weight_history,

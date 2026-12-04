@@ -705,26 +705,6 @@ def get_weight_history(
 
     return result.data or []
 
-def get_loyalty(user_code: str) -> dict:
-    """Read-only: the app owns loyalty points. Its row is keyed by the
-    user's auth id (loyalty.id). The backend never creates or changes it."""
-    try:
-        result = (
-            supabase
-            .table("loyalty")
-            .select("*")
-            .eq("id", str(user_code))
-            .execute()
-        )
-    except Exception:
-        return {"points": 0}
-
-    if result.data:
-        return result.data[0]
-
-    return {"points": 0}
-
-
 def get_recent_checkins(user_code: str, limit: int = 50):
     user = get_or_create_user(user_code)
 

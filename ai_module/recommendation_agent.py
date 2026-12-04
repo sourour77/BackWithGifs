@@ -4,7 +4,6 @@ import json
 from dotenv import load_dotenv
 from openai import OpenAI
 from datetime import date
-from ai_module.dashboard import build_product_loyalty_message
 from urllib.parse import quote
 from ai_module.product_db import (
     get_product_knowledge_dict,
@@ -266,9 +265,7 @@ EXERCISE_VIDEO_URLS = {
         "bird_dog": exercise_video_url(
             "woman-bird-dog.mp4"
         ),
-        "bodyweight_good_morning": exercise_video_url(
-            "woman-bodyweight-good-morning-exercise.mp4"
-        ),
+
         "bulgarian_split_squat_jump": exercise_video_url(
             "woman-Bulgarian Split Squat Jump.mp4"
         ),
@@ -588,10 +585,7 @@ EXERCISE_LIBRARY = {
     "bird_dog": _exercise(
         "Bird Dog", "Bird dog", "تمرين بيرد دوغ",
         "core", 1, "reps_side"),
-    "bodyweight_good_morning": _exercise(
-        "Bodyweight Good Morning", "Good morning au poids du corps",
-        "تمرين صباح الخير بوزن الجسم",
-        "lower", 1, "reps", None, (SPINE_LOAD,)),
+
     "crunch": _exercise(
         "Crunch", "Crunch", "كرانش البطن",
         "core", 1, "reps", None, (SUPINE, SPINAL_FLEXION)),
@@ -702,7 +696,7 @@ EXERCISE_EXTRA_CATEGORIES = {
     "step_up": ("cardio",),
     "squat": ("warmup",),
     "calf_raise": ("warmup",),
-    "bodyweight_good_morning": ("warmup", "stretch"),
+
     "shoulder_external_rotation": ("warmup", "mobility"),
     # --- core exercises with a second target ---
     "t_plank": ("upper",),
@@ -4319,14 +4313,6 @@ def build_recommendation_decision(
             quantity_offers_db,
             bundle_offers_db,
         )
-        loyalty_info = build_product_loyalty_message(
-            user_code=(
-                merged_profile.get("user_code")
-                or merged_profile.get("user_id")
-            ),
-            product_name=product_name,
-            language=merged_profile.get("language", "ar"),
-        )
         decision["recommended_products"].append({
             "product": product_name,
             "reason": reason,
@@ -4338,7 +4324,6 @@ def build_recommendation_decision(
             "benefits": (product.get("benefits") or [])[:3],
             "matched_signals": ranked["matched_signals"],
             "score": ranked["score"],
-            "loyalty_recommendation": loyalty_info,
         })
  
 

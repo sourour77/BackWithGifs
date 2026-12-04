@@ -3,9 +3,6 @@ import re
 from dotenv import load_dotenv
 from openai import OpenAI
 from rapidfuzz import fuzz
-from ai_module.dashboard import (
-    build_product_loyalty_message,
-)
 from ai_module.decision_engine import build_decision_output
 from ai_module.user_memory_db import (
     get_user_memory,
@@ -2328,7 +2325,6 @@ def build_simple_result(answer: str, intent: str, **extra) -> dict:
         "benefits_info": None,
         "precautions": None,
         "lifestyle_suggestion": None,
-        "loyalty_recommendation": None,
         "follow_up_question": None,
         "price_info": None,
         "offer_info": None,
@@ -2817,7 +2813,6 @@ def chatbot_response(question, user_profile=None, chat_history=None):
     )
 
     reason = None
-    loyalty_recommendation = None
     if ranked_products:
         best = ranked_products[0]
         recommended_product = best["name"]
@@ -3049,7 +3044,6 @@ def chatbot_response(question, user_profile=None, chat_history=None):
             "benefits_info": None,
             "precautions": None,
             "lifestyle_suggestion": None,
-            "loyalty_recommendation": None,
             "follow_up_question": None,
             "price_info": None,
             "offer_info": None,
@@ -3091,7 +3085,6 @@ def chatbot_response(question, user_profile=None, chat_history=None):
             "benefits_info": None,
             "precautions": None,
             "lifestyle_suggestion": None,
-            "loyalty_recommendation": None,
             "follow_up_question": None,
             "price_info": product_prices,
             "offer_info": matching_bundles,
@@ -3126,7 +3119,6 @@ def chatbot_response(question, user_profile=None, chat_history=None):
             "benefits_info": None,
             "precautions": None,
             "lifestyle_suggestion": None,
-            "loyalty_recommendation": None,
             "follow_up_question": None,
             "price_info": price_items,
             "offer_info": matching_bundles,
@@ -4048,23 +4040,6 @@ def chatbot_response(question, user_profile=None, chat_history=None):
         "recommended_product"
     )
 
-    loyalty_recommendation = None
-
-    if final_recommended_product:
-        user_language = (
-            merged_profile.get("language")
-            or user_profile.get("language")
-            or detect_fallback_language(question)
-        )
-
-        loyalty_recommendation = (
-            build_product_loyalty_message(
-                user_code=user_id,
-                product_name=final_recommended_product,
-                language=user_language,
-            )
-        )
-
     return {
         "answer": answer,
         "intent": decision["intent"],
@@ -4077,7 +4052,6 @@ def chatbot_response(question, user_profile=None, chat_history=None):
         "benefits_info": decision["benefits_info"],
         "precautions": decision["precautions"],
         "lifestyle_suggestion": decision["lifestyle_suggestion"],
-        "loyalty_recommendation": loyalty_recommendation,
         "follow_up_question": decision["follow_up_question"],
         "price_info": decision["price_info"],
         "offer_info": decision["offer_info"],

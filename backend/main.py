@@ -20,7 +20,6 @@ from ai_module.user_memory_db import (
 
 from ai_module.dashboard import (
     build_dashboard,
-    build_product_loyalty_message,
 )
 from ai_module.Chatbot import chatbot_response
 
@@ -138,9 +137,6 @@ def chat(req: ChatRequest):
         ),
         "lifestyle_suggestion": result.get(
             "lifestyle_suggestion"
-        ),
-        "loyalty_recommendation": result.get(
-            "loyalty_recommendation"
         ),
         "follow_up_question": result.get(
             "follow_up_question"
@@ -307,8 +303,8 @@ def create_checkin(request: CheckinRequest):
         str(date.today()),
     )
 
-    # Loyalty points are handled by the app. It awards the daily
-    # check-in points only when this is the first check-in of the day.
+    # first_checkin_today: the app uses it to reward the day's first
+    # check-in. The backend itself keeps no loyalty logic.
     return {
         "current_checkin": current_result,
         "daily_summary": daily_summary,
