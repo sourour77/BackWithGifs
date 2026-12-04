@@ -116,6 +116,7 @@ PURCHASE AND STORE RULES:
 - Payment is cash on delivery and delivery takes 24 to 48 hours.
 - When a customer shows interest in a product, you may briefly remind them they can order it here in the chat or from the Store tab.
 - Never ask for card numbers or payment details in the chat.
+- Only state a price, an offer, a discount or a delivery fee if it appears in the product data you were given. Never estimate or invent one: if you do not have it, say the current price is shown in the Store tab.
 
 USAGE PRIORITY RULE:
 - If the user asks how to use a product, answer first with the exact usage instructions
@@ -330,6 +331,28 @@ def normalize_text(value: str | None) -> str:
     )
 
 
+# Other spellings customers use for product names (Arabic script,
+# Tunisian transliterations, common typos). Matched like the exact name.
+PRODUCT_ALIASES: dict[str, list[str]] = {
+    "Colon Detox": ["كولون ديتوكس", "كولن ديتوكس", "كولون ديتكس", "كولن ديتكس", "colon detocs", "kolon detox", "colone detox"],
+    "Liver Detox": ["ليفر ديتوكس", "ليفير ديتوكس", "ليفر ديتكس", "liver detocs", "lever detox"],
+    "Lung Detox": ["لانق ديتوكس", "لونق ديتوكس", "لانغ ديتوكس", "لونغ ديتوكس", "لنق ديتوكس", "long detox", "lang detox"],
+    "Blood Detox": ["بلود ديتوكس", "بلاد ديتوكس", "blod detox"],
+    "Slim Pack": ["سليم باك", "سليم پاك", "slim pak", "slimpack"],
+    "Slim Day": ["سليم داي", "سليم دي", "slimday"],
+    "Slim Night": ["سليم نايت", "سليم نايط", "slimnight", "slim nuit"],
+    "Psyllium": ["بسيليوم", "سيليوم", "بسيليم", "psylium", "psilium", "psyllum"],
+    "Berberine & Ceylon Cinnamon": ["بربرين", "بيربيرين", "berberine", "berberin"],
+}
+
+
+def _alias_matches(product_name: str, q: str) -> bool:
+    return any(
+        normalize_text(alias) in q
+        for alias in PRODUCT_ALIASES.get(product_name, [])
+    )
+
+
 def detect_product(
     question: str,
     product_db: dict | None = None,
@@ -351,6 +374,10 @@ def detect_product(
         normalized_name = normalize_text(product_name)
 
         if normalized_name and normalized_name in q:
+            return product_name
+
+    for product_name in product_db:
+        if _alias_matches(product_name, q):
             return product_name
 
     return None
@@ -380,6 +407,8 @@ def detect_products(
         )
 
         if normalized_name and normalized_name in q:
+            detected.append(product_name)
+        elif _alias_matches(product_name, q):
             detected.append(product_name)
 
     return list(dict.fromkeys(detected))
@@ -836,6 +865,11 @@ CATEGORY_KEYWORDS: dict[str, set[str]] = {
     "nheb l7low": {"Berberine & Ceylon Cinnamon"},
     "chahiya lel sokker": {"Berberine & Ceylon Cinnamon"},
 }
+
+for _alias_product, _aliases in PRODUCT_ALIASES.items():
+    for _alias in _aliases:
+        CATEGORY_KEYWORDS.setdefault(_alias, {_alias_product})
+
 
 def resolve_products_by_category(
     question: str,
@@ -1459,7 +1493,8 @@ def detect_intent(question: str) -> str:
         return "delivery_info"
 
     if any(word in q for word in [
-        "قداش", "سعر", "ثمن", "bqadeh", "prix", "price", "soum", "how much", "combien", "bgideh"
+        "قداش", "قداه", "سعر", "ثمن", "السوم", "bqadeh", "bqadech", "b9adeh",
+        "b9adech", "9adeh", "9adech", "qadech", "prix", "price", "soum", "how much", "combien", "bgideh"
     ]):
         return "price_offer_query"
 
@@ -1534,6 +1569,12 @@ def detect_intent(question: str) -> str:
         "إنقاص الوزن",
         "فقدان الوزن",
         "تنحيف",
+        "تضعيف",
+        "نضعف",
+        "يضعف",
+        "dha3f",
+        "nedh3af",
+        "nod3af",
     ]
 
     asks_for_product = any(
