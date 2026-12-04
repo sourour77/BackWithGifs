@@ -27,15 +27,15 @@ LOYALTY_LEVELS = [
     },
     {
         "name": "Silver",
-        "minimum_points": 300,
+        "minimum_points": 1000,
     },
     {
         "name": "Gold",
-        "minimum_points": 600,
+        "minimum_points": 2000,
     },
     {
         "name": "Platinum",
-        "minimum_points": 1000,
+        "minimum_points": 5000,
     },
 ]
 
@@ -138,12 +138,13 @@ def calculate_loyalty_progress(
         if points >= level["minimum_points"]:
             current_level = level
 
-            if index + 1 < len(
-                LOYALTY_LEVELS
-            ):
-                next_level = (
-                    LOYALTY_LEVELS[index + 1]
-                )
+            # The top level has no next level (it used to keep the
+            # previous one, which made the progress divide by zero).
+            next_level = (
+                LOYALTY_LEVELS[index + 1]
+                if index + 1 < len(LOYALTY_LEVELS)
+                else None
+            )
 
     if next_level is None:
         return {
@@ -438,8 +439,9 @@ def build_product_loyalty_message(
 
     points_after_purchase = current_points + reward
 
+    # Same thresholds as the app's Rewards page (LoyaltyScreen.js).
     promotion_target = 1000
-    free_product_target = 8000
+    free_product_target = 1000
 
     points_to_promotion = max(
         promotion_target - points_after_purchase,
