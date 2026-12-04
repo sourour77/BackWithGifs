@@ -2061,7 +2061,9 @@ PURCHASE_KEYWORDS = [
     "nab3ath commande", "commandili", "jibli", "jibouli",
     # Arabic
     "نشري", "نشريه", "نشريها", "نحب نشري", "نحب نشتي", "نشتري", "نشتريه", "نشتريها", "نحب نشريه", "نبي نشري", "نحب ناخذ", "نحب ناخو", "نحب نطلب",
-    "nechtri", "nheb nechti", "nheb nakhou", "nheb na5ou", "نكوموندي", "نكمندي", "نكومندي",
+    "nechtri", "nheb nechti", "nheb nakhou", "nheb na5ou", "nheb nekhou", "nheb ne5ou", "nheb nekhed", "nheb nakhed",
+    "nheb nchri", "nheb nachri", "nheb nechrih", "nheb nchrih", "nekhou", "ne5ou", "نحب نخو", "نحب نخوه", "نحب ناخوه", "نحب نشريه",
+    "نكوموندي", "نكمندي", "نكومندي",
     "نعمل كوموند", "نعمل طلبية", "نعدي طلبية", "نعدي كوموند", "نطلب",
     "أريد شراء", "اريد شراء", "أريد أن أشتري", "اريد ان اشتري", "أشتري", "اشتري",
     "أريد أن أطلب", "اريد ان اطلب", "أطلب", "اطلب", "شراء",
@@ -2103,7 +2105,8 @@ def extract_order_quantity(question: str) -> int:
     """Quantity asked for in the message; 1 when none is given."""
     q = normalize_text(question)
 
-    digits = re.findall(r"(?<![\d.,])(\d{1,2})(?![\d.,]|\s*(?:h|kg|g|tnd|dt|%))", q)
+    # A digit glued to letters (ne5ou, na3mel, 9adeh) is a Tunisian letter, not a quantity.
+    digits = re.findall(r"(?<![^\W\d_xX])(?<![\d.,])(\d{1,2})(?![^\W\d_]|[\d.,]|\s*(?:h|kg|g|tnd|dt|%))", q)
     for value in digits:
         number = int(value)
         if 1 <= number <= 20:
