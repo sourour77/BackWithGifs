@@ -2105,6 +2105,19 @@ _WANT_WORDS = [
     "je veux", "je voudrais", "i want", "i'd like", "i would like",
 ]
 
+# "n3adi / naadi (el / une) commande": a "pass / make" verb plus any
+# spelling of "order" anywhere in the message.
+_ORDER_VERBS = [
+    "n3adi", "naadi", "na3di", "nadi", "n3addi", "naddi", "n3edi", "n3eddi",
+    "na3mel", "n3amel", "namel", "nab3ath", "nab3eth", "nabaath",
+    "نعدي", "نعدّي", "نعمل", "نبعث",
+]
+_ORDER_NOUNS = [
+    "commande", "comande", "commende", "kommande", "komande", "komonde",
+    "komand", "kmand", "cmd", "lcommande", "lcomande",
+    "كوموند", "كموند", "كومند", "كوماند", "الكوموند", "الكموند", "طلبية",
+]
+
 
 def is_purchase_request(question: str) -> bool:
     q = normalize_text(question)
@@ -2114,6 +2127,12 @@ def is_purchase_request(question: str) -> bool:
         return False
 
     if _contains_word_start(q, PURCHASE_KEYWORDS):
+        return True
+
+    if (
+        _contains_word_start(q, _ORDER_VERBS)
+        and _contains_word_start(q, _ORDER_NOUNS)
+    ):
         return True
 
     return (
