@@ -110,6 +110,13 @@ PRODUCT BOUNDARY RULES:
 
 
 
+PURCHASE AND STORE RULES:
+- Shifa's official website is shifa.bio. Never mention any other website or shop.
+- Customers can buy directly in the Shifa app from the Store tab, on shifa.bio, or by telling you in this chat which product and quantity they want: the app then shows a "Complete order" button.
+- Payment is cash on delivery and delivery takes 24 to 48 hours.
+- When a customer shows interest in a product, you may briefly remind them they can order it here in the chat or from the Store tab.
+- Never ask for card numbers or payment details in the chat.
+
 USAGE PRIORITY RULE:
 - If the user asks how to use a product, answer first with the exact usage instructions
 - Keep the answer direct and short
@@ -134,7 +141,10 @@ A:
 
 BRAND_INFO = """
 Brand: Shifa
+Website: shifa.bio
 Description: Shifa is a wellness and supplement brand.
+Where to buy: in the Shifa app (Store tab), on shifa.bio, or by asking the assistant in the chat to prepare an order.
+Payment: cash on delivery. Delivery: 24 to 48 hours.
 General rule: Shifa products are dietary supplements, not medications.
 They support a healthy lifestyle and do not replace medical advice.
 """
@@ -1417,6 +1427,14 @@ def format_product_field_for_many(
 def detect_intent(question: str) -> str:
     q = question.lower()
     product = detect_product(question)
+
+    # Buying comes first: "nheb nechri colon detox" also mentions a
+    # product, and "i want to buy this" contains "hi" (greeting check).
+    if is_where_to_buy_question(question):
+        return "where_to_buy"
+
+    if is_purchase_request(question):
+        return "purchase_request"
     if any(w in q for w in [
         "نفخة", "غازات", "كرشي", "معدة", "هضم", "امساك", "إمساك",
         "bloating", "gas", "constipation", "digestion", "nfekh", "gaz"
@@ -1599,6 +1617,8 @@ def build_intent_instruction(intent: str) -> str:
         "stress_sleep_issue": "Give stress/sleep wellness advice and recommend Blood Detox only if relevant.",
         "brand_info": "Answer briefly about the brand using the brand information provided.",
         "delivery_info": "Answer only about delivery fees and delivery conditions using the provided offers. Do not invent delivery information.",
+        "where_to_buy": "Explain the customer can buy in the app's Store tab, on shifa.bio, or by ordering here in the chat. Cash on delivery, 24 to 48h delivery.",
+        "purchase_request": "Help the customer order: confirm the product and quantity. They complete the order with the Complete order button in the app.",
         "unknown": "Give a short, clear, safe, general answer without inventing facts.",
     }
     return instructions.get(intent, instructions["unknown"])
@@ -1910,6 +1930,8 @@ def is_out_of_scope(question: str, chat_history: list | None = None) -> bool:
 
     if intent in [
         "greeting",
+        "where_to_buy",
+        "purchase_request",
         "price_offer_query",
         "delivery_info",
         "weight_loss_advice",
@@ -1965,6 +1987,271 @@ def is_clearly_unrelated(question: str) -> bool:
         return True
 
     return False
+
+# =========================
+# WHERE TO BUY / ORDER FROM THE CHAT
+# =========================
+SHIFA_WEBSITE = "shifa.bio"
+
+WHERE_TO_BUY_KEYWORDS = [
+    # Tunisian (Latin letters)
+    "win nechri", "win nachri", "fin nechri", "fin nachri", "mnin nechri",
+    "kifeh nechri", "kifech nechri", "win nlaqa", "win nal9a", "win nalqa",
+    # Arabic
+    "وين نشري", "منين نشري", "كيفاش نشري", "وين نلقى", "وين نلقا",
+    "أين أشتري", "اين اشتري", "كيف أشتري", "كيف اشتري", "من أين أشتري",
+    "موقع", "الموقع", "متجر", "المتجر",
+    # French
+    "où acheter", "ou acheter", "comment acheter", "comment commander",
+    "site web", "site internet", "votre site", "le site", "boutique", "magasin",
+    # English
+    "where can i buy", "where to buy", "how to buy", "how can i buy",
+    "how do i buy", "how to order", "how can i order", "how do i order",
+    "website", "web site", "online store", "your store", "the store",
+    # The site itself
+    "shifa.bio",
+]
+
+PURCHASE_KEYWORDS = [
+    # Tunisian (Latin letters)
+    "nechri", "nachri", "nchri", "bech nechri", "nheb nechri",
+    "ncommandi", "nkomandi", "nkoumandi", "n9omandi", "ncomandi",
+    "n3adi commande", "n3adi cmd", "na3mel commande", "na3mel cmd",
+    "nab3ath commande", "commandili", "jibli", "jibouli",
+    # Arabic
+    "نشري", "نشريه", "نشريها", "نحب نشري", "نكوموندي", "نكمندي", "نكومندي",
+    "نعمل كوموند", "نعمل طلبية", "نعدي طلبية", "نعدي كوموند", "نطلب",
+    "أريد شراء", "اريد شراء", "أريد أن أشتري", "اريد ان اشتري", "أشتري", "اشتري",
+    "أريد أن أطلب", "اريد ان اطلب", "أطلب", "اطلب", "شراء",
+    # French
+    "acheter", "j'achète", "j'achete", "je commande", "commander",
+    "passer commande", "passer une commande", "je prends",
+    # English
+    "i want to buy", "i'd like to buy", "i would like to buy", "buy it",
+    "buy this", "buy one", "buy two", "i want to order", "i'd like to order",
+    "i would like to order", "place an order", "place order", "purchase",
+    "checkout", "order it", "order this",
+]
+
+_QUANTITY_WORDS = {
+    1: ["وحدة", "واحد", "wa7da", "wahda", "une", "un seul", "one"],
+    2: ["زوز", "زوج", "اثنين", "إثنين", "اثنان", "zouz", "zouj", "jouj", "juj", "deux", "two"],
+    3: ["ثلاثة", "ثلاث", "تلاثة", "tletha", "tlatha", "trois", "three"],
+    4: ["أربعة", "اربعة", "arb3a", "arba3a", "quatre", "four"],
+    5: ["خمسة", "khamsa", "cinq", "five"],
+}
+
+
+def is_where_to_buy_question(question: str) -> bool:
+    q = normalize_text(question)
+    return _contains_word_start(q, WHERE_TO_BUY_KEYWORDS)
+
+
+def is_purchase_request(question: str) -> bool:
+    q = normalize_text(question)
+
+    # "waqtech tousel lcommande" is a delivery question, not a new order.
+    if is_delivery_time_question(question):
+        return False
+
+    return _contains_word_start(q, PURCHASE_KEYWORDS)
+
+
+def extract_order_quantity(question: str) -> int:
+    """Quantity asked for in the message; 1 when none is given."""
+    q = normalize_text(question)
+
+    digits = re.findall(r"(?<![\d.,])(\d{1,2})(?![\d.,]|\s*(?:h|kg|g|tnd|dt|%))", q)
+    for value in digits:
+        number = int(value)
+        if 1 <= number <= 20:
+            return number
+
+    for number, words in _QUANTITY_WORDS.items():
+        if number > 1 and _contains_word_start(q, words):
+            return number
+
+    return 1
+
+
+def _product_price(product: dict | None) -> float | None:
+    if not product:
+        return None
+    try:
+        price = float(product.get("price"))
+    except (TypeError, ValueError):
+        return None
+    return price if price > 0 else None
+
+
+def _format_amount(value: float) -> str:
+    return f"{value:g}"
+
+
+_TUNISIAN_ORDER_MARKERS = [
+    "nechri", "nachri", "nchri", "nheb", "n7eb", "win ", "fin ", "mnin",
+    "kifeh", "kifech", "zouz", "zouj", "jouj", "juj", "tletha", "jibli",
+    "commandi", "komandi", "n3adi", "na3mel", "bech ",
+]
+_FRENCH_ORDER_MARKERS = [
+    "je ", "j'", "veux", "voudrais", "commander", "acheter", "achète",
+    "achete", "où", "vos ", "votre", "site", "boutique", "s'il",
+]
+
+
+def detect_order_language(question: str) -> str:
+    """Reply language for buying questions, which use words the
+    general detector does not know ("nechri", "commander")."""
+    q = normalize_text(question)
+    if any("؀" <= char <= "ۿ" for char in q):
+        return "ar"
+    if any(marker in q for marker in _TUNISIAN_ORDER_MARKERS):
+        return "ar"
+    if any(
+        re.search(rf"(?<!\w){re.escape(marker.strip())}(?!\w)", q)
+        or (marker.endswith("'") and marker in q)
+        for marker in _FRENCH_ORDER_MARKERS
+    ):
+        return "fr"
+    return detect_fallback_language(question)
+
+
+def build_where_to_buy_answer(language: str) -> str:
+    templates = {
+        "ar": (
+            "تنجم تشري منتجات شفاء بطرق ساهلة:\n"
+            "- من التطبيق مباشرة: افتح «المتجر» في القائمة اللوطانية.\n"
+            f"- من موقعنا: {SHIFA_WEBSITE}\n"
+            "- ولا قلي هوني شنوة المنتج والكمية، ونحضرلك الطلبية.\n"
+            "الخلاص عند الاستلام، والتوصيل بين 24 و 48 ساعة."
+        ),
+        "fr": (
+            "Vous pouvez acheter les produits Shifa facilement :\n"
+            "- directement dans l'application, onglet « Boutique » ;\n"
+            f"- sur notre site : {SHIFA_WEBSITE} ;\n"
+            "- ou dites-moi ici le produit et la quantité, je prépare votre commande.\n"
+            "Paiement à la livraison, livraison en 24 à 48h."
+        ),
+        "en": (
+            "You can buy Shifa products easily:\n"
+            "- right here in the app, from the Store tab;\n"
+            f"- on our website: {SHIFA_WEBSITE};\n"
+            "- or tell me the product and quantity here and I'll prepare your order.\n"
+            "Cash on delivery, delivered in 24 to 48 hours."
+        ),
+    }
+    return templates.get(language, templates["ar"])
+
+
+def build_order_request(
+    product_names: list[str],
+    quantity: int,
+    product_db: dict,
+) -> dict | None:
+    """Structured order the app turns into a cart for the order form."""
+    items = []
+    for name in product_names:
+        product = product_db.get(name)
+        if not product:
+            continue
+        price = _product_price(product)
+        items.append({
+            "product": name,
+            "quantity": quantity,
+            "unit_price": price,
+            "currency": product.get("currency") or "TND",
+            "line_total": price * quantity if price is not None else None,
+        })
+
+    if not items:
+        return None
+
+    priced = [item["line_total"] for item in items if item["line_total"] is not None]
+    return {
+        "items": items,
+        "total": sum(priced) if len(priced) == len(items) else None,
+        "currency": items[0]["currency"],
+        "payment_method": "COD",
+    }
+
+
+def build_order_answer(order_request: dict, language: str) -> str:
+    lines = []
+    for item in order_request["items"]:
+        line = f"- {item['product']} × {item['quantity']}"
+        if item["line_total"] is not None:
+            line += f" — {_format_amount(item['line_total'])} {item['currency']}"
+        lines.append(line)
+    items_text = "\n".join(lines)
+
+    total = order_request.get("total")
+    currency = order_request.get("currency", "TND")
+    total_text = f"{_format_amount(total)} {currency}" if total is not None else None
+
+    if language == "fr":
+        answer = f"Parfait ! Voici votre commande :\n{items_text}\n"
+        if total_text:
+            answer += f"Total : {total_text}\n"
+        answer += (
+            "Appuyez sur « Finaliser la commande » ci-dessous, puis indiquez votre nom, "
+            "téléphone et adresse. Paiement à la livraison, livraison en 24 à 48h."
+        )
+        return answer
+
+    if language == "en":
+        answer = f"Great! Here's your order:\n{items_text}\n"
+        if total_text:
+            answer += f"Total: {total_text}\n"
+        answer += (
+            "Tap \"Complete order\" below, then add your name, phone and address. "
+            "Cash on delivery, delivered in 24 to 48 hours."
+        )
+        return answer
+
+    answer = f"تمام! حضّرتلك الطلبية:\n{items_text}\n"
+    if total_text:
+        answer += f"المجموع: {total_text}\n"
+    answer += (
+        "اضغط على «أكمل الطلب» اللوطة، وعمّر اسمك ونومرو التليفون والعنوان. "
+        "الخلاص عند الاستلام، والتوصيل بين 24 و 48 ساعة."
+    )
+    return answer
+
+
+def build_which_product_answer(product_names: list[str], language: str) -> str:
+    names = "، ".join(product_names) if language == "ar" else ", ".join(product_names)
+    templates = {
+        "ar": f"بكل فرحة! شنوة المنتج اللي تحب تشريه وقداش من علبة؟\nعندنا: {names}",
+        "fr": f"Avec plaisir ! Quel produit souhaitez-vous commander, et en quelle quantité ?\nNous avons : {names}",
+        "en": f"Happy to help! Which product would you like to order, and how many?\nWe have: {names}",
+    }
+    return templates.get(language, templates["ar"])
+
+
+def build_simple_result(answer: str, intent: str, **extra) -> dict:
+    """Response with every field the /chat endpoint reads."""
+    result = {
+        "answer": answer,
+        "response": answer,
+        "intent": intent,
+        "detected_product": None,
+        "recommended_product": None,
+        "recommendation_reason": None,
+        "meal_suggestion": None,
+        "calorie_info": None,
+        "usage_info": None,
+        "benefits_info": None,
+        "precautions": None,
+        "lifestyle_suggestion": None,
+        "loyalty_recommendation": None,
+        "follow_up_question": None,
+        "price_info": None,
+        "offer_info": None,
+        "order_request": None,
+    }
+    result.update(extra)
+    return result
+
 
 def build_out_of_scope_answer(question: str) -> str:
     return (
@@ -2586,6 +2873,67 @@ def chatbot_response(question, user_profile=None, chat_history=None):
 
     
    
+    # =========================
+    # WHERE TO BUY / ORDER FROM THE CHAT
+    # =========================
+    if intent in ("where_to_buy", "purchase_request"):
+        order_language = detect_order_language(question)
+
+        if intent == "where_to_buy":
+            answer = build_where_to_buy_answer(order_language)
+            log_chat_interaction(user_id, {
+                "question": question,
+                "answer": answer,
+                "intent": intent,
+                "detected_product": detected_product,
+                "recommended_product": None,
+                "used_memory": bool(stored_memory),
+            })
+            return build_simple_result(answer, intent, detected_product=detected_product)
+
+        # Only products the customer actually named: the fuzzy matcher
+        # above can guess a product from words like "nechri".
+        named_products = list(dict.fromkeys(
+            detect_products(question, product_db)
+            + resolve_products_by_category(question, product_db)[0]
+        ))
+        order_products = named_products
+        if not order_products and not ambiguous_groups:
+            last_product = get_last_product_from_history(chat_history)
+            if last_product:
+                order_products = [last_product]
+
+        order_request = None
+        if order_products:
+            order_request = build_order_request(
+                order_products,
+                extract_order_quantity(question),
+                product_db,
+            )
+
+        if order_request:
+            answer = build_order_answer(order_request, order_language)
+        else:
+            choices = (
+                category_matches if ambiguous_groups else list(product_db.keys())
+            )
+            answer = build_which_product_answer(choices, order_language)
+
+        log_chat_interaction(user_id, {
+            "question": question,
+            "answer": answer,
+            "intent": intent,
+            "detected_product": order_products[0] if order_products else None,
+            "recommended_product": None,
+            "used_memory": bool(stored_memory),
+        })
+        return build_simple_result(
+            answer,
+            intent,
+            detected_product=order_products[0] if order_products else None,
+            order_request=order_request,
+        )
+
     if (
         len(category_matches) > 1
         and not detected_products

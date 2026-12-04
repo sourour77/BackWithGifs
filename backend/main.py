@@ -153,6 +153,11 @@ def chat(req: ChatRequest):
         "offer_info": result.get(
             "offer_info"
         ),
+        # Set when the customer asked to buy in the chat: the app turns it
+        # into a cart and opens the order form (name, phone, address, COD).
+        "order_request": result.get(
+            "order_request"
+        ),
     }
 
 
