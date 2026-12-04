@@ -2061,7 +2061,7 @@ PURCHASE_KEYWORDS = [
     "nab3ath commande", "commandili", "jibli", "jibouli",
     # Arabic
     "نشري", "نشريه", "نشريها", "نحب نشري", "نحب نشتي", "نشتري", "نشتريه", "نشتريها", "نحب نشريه", "نبي نشري", "نحب ناخذ", "نحب ناخو", "نحب نطلب",
-    "nechtri", "nheb nechti", "nheb nakhou", "nheb na5ou", "nheb nekhou", "nheb ne5ou", "nheb nekhed", "nheb nakhed",
+    "nechtri", "nheb nechti", "nheb nakhou", "nheb na5ou", "nheb nekhou", "nheb ne5ou", "nheb nekhed", "nheb nakhed", "nheb nekhedh", "nheb nakhedh", "nheb nekhdh", "nheb ne5edh", "nheb ne5ed", "nheb na5edh", "نحب ناخذ", "نحب نخذ", "نحب نآخذ",
     "nheb nchri", "nheb nachri", "nheb nechrih", "nheb nchrih", "nekhou", "ne5ou", "نحب نخو", "نحب نخوه", "نحب ناخوه", "نحب نشريه",
     "نكوموندي", "نكمندي", "نكومندي",
     "نعمل كوموند", "نعمل طلبية", "نعدي طلبية", "نعدي كوموند", "نطلب",
@@ -2079,7 +2079,8 @@ PURCHASE_KEYWORDS = [
 
 _QUANTITY_WORDS = {
     1: ["وحدة", "واحد", "wa7da", "wahda", "une", "un seul", "one"],
-    2: ["زوز", "زوج", "اثنين", "إثنين", "اثنان", "zouz", "zouj", "jouj", "juj", "deux", "two"],
+    2: ["زوز", "زوج", "اثنين", "إثنين", "اثنان", "zouz", "zouj", "jouj", "juj", "deux", "two",
+        "كعبتين", "علبتين", "ka3btin", "kaabtin", "ka3betin", "kaabetin", "k3abtin"],
     3: ["ثلاثة", "ثلاث", "تلاثة", "tletha", "tlatha", "trois", "three"],
     4: ["أربعة", "اربعة", "arb3a", "arba3a", "quatre", "four"],
     5: ["خمسة", "khamsa", "cinq", "five"],
@@ -2091,6 +2092,20 @@ def is_where_to_buy_question(question: str) -> bool:
     return _contains_word_start(q, WHERE_TO_BUY_KEYWORDS)
 
 
+# "nheb ka3ba / ka3btin" = "I want one piece / two pieces": a unit word
+# next to a "want" word is an order even without nechri/commande.
+_ORDER_UNIT_WORDS = [
+    "كعبة", "كعبه", "كعبتين", "كعبات", "علبة", "علبتين", "علب",
+    "ka3ba", "kaaba", "ka3btin", "kaabtin", "ka3betin", "kaabetin", "ka3bet", "kaabet", "k3abtin",
+    "boite", "boîte", "boites", "boîtes",
+]
+_WANT_WORDS = [
+    "نحب", "نبي", "حاب", "حابة", "عطيني", "اعطيني", "أعطيني", "ابعثلي", "ابعثولي",
+    "nheb", "n7eb", "nhab", "n7ab", "nhib", "3tini", "a3tini", "ab3athli", "ab3atholi",
+    "je veux", "je voudrais", "i want", "i'd like", "i would like",
+]
+
+
 def is_purchase_request(question: str) -> bool:
     q = normalize_text(question)
 
@@ -2098,7 +2113,13 @@ def is_purchase_request(question: str) -> bool:
     if is_delivery_time_question(question):
         return False
 
-    return _contains_word_start(q, PURCHASE_KEYWORDS)
+    if _contains_word_start(q, PURCHASE_KEYWORDS):
+        return True
+
+    return (
+        _contains_word_start(q, _ORDER_UNIT_WORDS)
+        and _contains_word_start(q, _WANT_WORDS)
+    )
 
 
 def extract_order_quantity(question: str) -> int:
