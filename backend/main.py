@@ -16,8 +16,6 @@ from ai_module.user_memory_db import (
     update_user_memory,
     log_weight,
     upsert_user_profile,
-    award_order_points,
-    award_loyalty_points,
 )
 
 from ai_module.dashboard import (
@@ -309,31 +307,13 @@ def create_checkin(request: CheckinRequest):
         str(date.today()),
     )
 
-    loyalty_result = award_loyalty_points(
-        user_code=request.user_id,
-        points=10,
-        transaction_type="daily_checkin",
-        reference_id=(
-            f"{request.user_id}_"
-            f"{date.today()}"
-        ),
-        description="Daily wellness check-in",
-    )
-
+    # Loyalty points are handled by the app. It awards the daily
+    # check-in points only when this is the first check-in of the day.
     return {
         "current_checkin": current_result,
         "daily_summary": daily_summary,
-        "loyalty_points": (
-            loyalty_result["loyalty"].get(
-                "points",
-                0,
-            )
-        ),
-        "points_awarded": (
-            loyalty_result.get(
-                "points_awarded",
-                0,
-            )
+        "first_checkin_today": bool(
+            checkin.get("first_of_day")
         ),
     }
 

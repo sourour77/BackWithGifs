@@ -229,7 +229,7 @@ def create_daily_checkin(
             .execute()
         )
 
-        return result.data[0]
+        return {**result.data[0], "first_of_day": False}
 
     result = (
         supabase.table("daily_checkins")
@@ -237,7 +237,7 @@ def create_daily_checkin(
         .execute()
     )
 
-    return result.data[0]
+    return {**result.data[0], "first_of_day": True}
 
     
 def log_daily_meal(
@@ -562,238 +562,6 @@ def calculate_daily_summary(
         ),
         "weight_trend": weight_trend,
     }
-def award_order_points(
-    user_code: str,
-    order_id: str,
-) -> dict:
-    user = get_or_create_user(user_code)
-
-    # Retrieve the confirmed order
-    order_result = (
-        supabase
-        .table("orders")
-        .select("*")
-        .eq("id", order_id)
-        .execute()
-    )
-
-    if not order_result.data:
-        return {
-            "awarded": False,
-            "points_awarded": 0,
-            "reason": "order_not_found",
-            "loyalty": get_loyalty(user_code),
-        }
-
-    order = order_result.data[0]
-
-    
-
-    # Verify that the order belongs to this user
-    order_user_id = str(
-        order.get("user_id") or ""
-    )
-
-    valid_user_ids = {
-        str(user.get("id") or ""),
-        str(user_code),
-    }
-
-    if (
-        order_user_id
-        and order_user_id not in valid_user_ids
-    ):
-        return {
-            "awarded": False,
-            "points_awarded": 0,
-            "reason": "order_user_mismatch",
-            "loyalty": get_loyalty(user_code),
-        }
-
-    # Items are stored directly as JSONB
-    order_items = order.get("items") or []
-
-    if not isinstance(order_items, list):
-        return {
-            "awarded": False,
-            "points_awarded": 0,
-            "reason": "invalid_order_items",
-            "loyalty": get_loyalty(user_code),
-        }
-
-    product_ids = []
-
-    for item in order_items:
-        product_id = (
-            item.get("product_id")
-            or item.get("id")
-        )
-
-        if product_id:
-            product_ids.append(
-                str(product_id)
-            )
-
-    if not product_ids:
-        return {
-            "awarded": False,
-            "points_awarded": 0,
-            "reason": "no_products_in_order",
-            "loyalty": get_loyalty(user_code),
-        }
-
-    # Retrieve reward points securely
-    # from the products table
-    products_result = (
-        supabase
-        .table("products")
-        .select(
-            "id, name, loyalty_points_reward"
-        )
-        .in_("id", product_ids)
-        .execute()
-    )
-
-    products = products_result.data or []
-
-    products_by_id = {
-        str(product["id"]): product
-        for product in products
-    }
-
-    total_points = 0
-    point_details = []
-
-    for item in order_items:
-        product_id = str(
-            item.get("product_id")
-            or item.get("id")
-            or ""
-        )
-
-        product = products_by_id.get(
-            product_id,
-            {},
-        )
-
-        quantity = int(
-            item.get("quantity")
-            or item.get("qty")
-            or 1
-        )
-
-        reward_per_unit = int(
-            product.get(
-                "loyalty_points_reward"
-            )
-            or 0
-        )
-
-        item_points = (
-            reward_per_unit * quantity
-        )
-
-        total_points += item_points
-
-        point_details.append({
-            "product_id": product_id,
-            "product_name": product.get(
-                "name"
-            ),
-            "quantity": quantity,
-            "points_per_unit": reward_per_unit,
-            "points_earned": item_points,
-        })
-
-    if total_points <= 0:
-        return {
-            "awarded": False,
-            "points_awarded": 0,
-            "reason": "no_reward_points",
-            "point_details": point_details,
-            "loyalty": get_loyalty(user_code),
-        }
-
-    result = award_loyalty_points(
-        user_code=user_code,
-        points=total_points,
-        transaction_type="purchase",
-        reference_id=f"order_{order_id}",
-        description=(
-            f"Points earned from order {order_id}"
-        ),
-    )
-
-    result["order_id"] = order_id
-    result["point_details"] = point_details
-
-    return result
-def award_loyalty_points(
-    user_code: str,
-    points: int,
-    transaction_type: str,
-    reference_id: str,
-    description: str = "",
-) -> dict:
-    user = get_or_create_user(user_code)
-    points = int(points)
-
-    if points <= 0:
-        return {
-            "awarded": False,
-            "points_awarded": 0,
-            "reason": "invalid_or_zero_points",
-            "loyalty": get_loyalty(user_code),
-        }
-
-    existing = (
-        supabase.table("loyalty_transactions")
-        .select("*")
-        .eq("user_id", user["id"])
-        .eq(
-            "transaction_type",
-            transaction_type,
-        )
-        .eq("reference_id", reference_id)
-        .execute()
-    )
-
-    if existing.data:
-        return {
-            "awarded": False,
-            "points_awarded": 0,
-            "reason": "already_awarded",
-            "transaction": existing.data[0],
-            "loyalty": get_loyalty(user_code),
-        }
-
-    transaction = (
-        supabase.table("loyalty_transactions")
-        .insert({
-            "user_id": user["id"],
-            "points": points,
-            "transaction_type": transaction_type,
-            "reference_id": reference_id,
-            "description": description,
-        })
-        .execute()
-    )
-
-    loyalty = add_loyalty_points(
-        user_code,
-        points,
-    )
-
-    return {
-        "awarded": True,
-        "points_awarded": points,
-        "transaction": (
-            transaction.data[0]
-            if transaction.data
-            else None
-        ),
-        "loyalty": loyalty,
-    }
 def update_daily_summary(
     user_code: str,
     user_profile: dict,
@@ -938,58 +706,24 @@ def get_weight_history(
     return result.data or []
 
 def get_loyalty(user_code: str) -> dict:
-    user = get_or_create_user(user_code)
-
-    result = (
-        supabase
-        .table("loyalty")
-        .select("*")
-        .eq("user_id", user["id"])
-        .execute()
-    )
+    """Read-only: the app owns loyalty points. Its row is keyed by the
+    user's auth id (loyalty.id). The backend never creates or changes it."""
+    try:
+        result = (
+            supabase
+            .table("loyalty")
+            .select("*")
+            .eq("id", str(user_code))
+            .execute()
+        )
+    except Exception:
+        return {"points": 0}
 
     if result.data:
         return result.data[0]
 
-    new_loyalty = {
-        "user_id": user["id"],
-        "points": 0,
-        "level": "Bronze",
-    }
+    return {"points": 0}
 
-    created = (
-        supabase
-        .table("loyalty")
-        .insert(new_loyalty)
-        .execute()
-    )
-
-    if created.data:
-        return created.data[0]
-
-    return new_loyalty
-
-def add_loyalty_points(
-    user_code: str,
-    points: int,
-) -> dict:
-    loyalty = get_loyalty(user_code)
-
-    new_points = (
-        int(loyalty.get("points") or 0)
-        + int(points)
-    )
-
-    result = (
-        supabase.table("loyalty")
-        .update({
-            "points": new_points,
-        })
-        .eq("id", loyalty["id"])
-        .execute()
-    )
-
-    return result.data[0]
 
 def get_recent_checkins(user_code: str, limit: int = 50):
     user = get_or_create_user(user_code)
