@@ -2108,12 +2108,55 @@ _ORDER_VERBS = [
     "n3adi", "naadi", "na3di", "nadi", "n3addi", "naddi", "n3edi", "n3eddi",
     "na3mel", "n3amel", "namel", "nab3ath", "nab3eth", "nabaath",
     "نعدي", "نعدّي", "نعمل", "نبعث",
+    # finish / confirm the order
+    "kamel", "kammel", "nkamel", "nkammel", "kamlou", "confirmi", "valider", "valide",
+    "كمل", "كمّل", "كامل", "نكمل", "نكمّل", "كملي", "كمّلي", "أكمل", "اكمل", "أكد", "اكد", "نأكد", "ناكد",
 ]
 _ORDER_NOUNS = [
     "commande", "comande", "commende", "kommande", "komande", "komonde",
     "komand", "kmand", "cmd", "lcommande", "lcomande",
     "كوموند", "كموند", "كومند", "كوماند", "الكوموند", "الكموند", "طلبية",
+    "طلب", "الطلب", "طلبي", "الطلبية", "order",
 ]
+
+
+_CONFIRM_WORDS = {
+    "ey", "eyh", "eya", "eyy", "ih", "iih", "ah", "ahh", "aya", "ayh",
+    "yes", "yeah", "yep", "ok", "okay", "okey", "oui", "ouais", "wi", "d'accord", "dacc",
+    "behi", "bahi", "behy", "mrigel", "mriguel", "sure", "go",
+    "اي", "ايه", "إيه", "أيه", "ايوه", "إيوه", "نعم", "اه", "آه", "باهي", "مريقل", "أوكي", "اوكي", "تمام", "موافق", "يا",
+}
+_CONFIRM_FILLERS = {"yes", "ey", "ih", "ok", "oui", "please", "svp", "stp", "يعطيك", "الصحة", "برشا", "aychek", "3aychek", "عيشك"}
+_ORDER_OFFER_WORDS = [
+    "طلب", "الطلب", "طلبية", "كوموند", "أكمل الطلب", "نكمل", "commande", "order", "acheter", "buy",
+]
+
+
+_ORDER_PROBLEM_WORDS = [
+    "ما وصل", "ماوصل", "موصلش", "ما جاش", "ماجاش", "مازال ما", "نلغي", "إلغاء", "الغاء", "ملغي", "تأخر", "تاخر",
+    "ma wsel", "mawsel", "ma wselch", "mawselch", "ma jech", "majech", "mazel ma", "nalghi", "nlaghi",
+    "pas reçu", "pas recu", "pas arrivé", "pas arrive", "annuler", "annulation", "retard",
+    "not arrived", "didn't arrive", "didnt arrive", "never arrived", "cancel",
+]
+
+
+def is_order_confirmation(question: str, chat_history: list | None) -> bool:
+    """A short "yes" (ey, oui, نعم, باهي...) answering a bot message that
+    offered or prepared an order."""
+    words = [w.strip("!.?,،؟") for w in normalize_text(question).split()]
+    words = [w for w in words if w]
+    if not words or len(words) > 4:
+        return False
+    if words[0] not in _CONFIRM_WORDS:
+        return False
+    if any(w not in _CONFIRM_WORDS and w not in _CONFIRM_FILLERS for w in words[1:]):
+        return False
+
+    for msg in reversed(chat_history or []):
+        if msg.get("role") == "assistant":
+            last_bot = normalize_text(msg.get("content", ""))
+            return any(word in last_bot for word in _ORDER_OFFER_WORDS)
+    return False
 
 
 def is_purchase_request(question: str) -> bool:
@@ -2121,6 +2164,10 @@ def is_purchase_request(question: str) -> bool:
 
     # "waqtech tousel lcommande" is a delivery question, not a new order.
     if is_delivery_time_question(question):
+        return False
+
+    # "my order hasn't arrived / cancel my order" is about an existing order.
+    if any(word in q for word in _ORDER_PROBLEM_WORDS):
         return False
 
     if _contains_word_start(q, PURCHASE_KEYWORDS):
@@ -2861,6 +2908,11 @@ def chatbot_response(question, user_profile=None, chat_history=None):
     intent = detect_intent(question)
     user_language = detect_fallback_language(question)
     last_intent = get_last_intent_from_history(chat_history)
+
+    # "ey" / "oui" after the bot offered an order: order the product from
+    # the conversation (the purchase flow reads it from the history).
+    if intent != "purchase_request" and is_order_confirmation(question, chat_history):
+        intent = "purchase_request"
 
     if intent == "product_info" and last_intent == "delivery_info":
          intent = "delivery_info"
