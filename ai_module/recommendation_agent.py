@@ -1,4 +1,5 @@
 import os
+import random
 import json
 
 from dotenv import load_dotenv
@@ -3591,6 +3592,206 @@ def build_daily_variation_context() -> dict:
         ),
         "variation_number": index,
     }
+
+# ---------------------------------------------------------------------------
+# Daily meal variety.
+# The code picks a random "mix of the day" (protein, vegetable, grain,
+# cooking method, style) that fits the user's profile, and lists the dishes
+# already served recently. The LLM still invents the meals freely; this only
+# steers it away from repeating the same few dishes. No extra LLM call.
+# ---------------------------------------------------------------------------
+
+MEAL_MIX_POOLS = {
+    "protein": [
+        {"name": "chicken breast", "tags": {"meat"}},
+        {"name": "turkey", "tags": {"meat"}},
+        {"name": "lean beef", "tags": {"meat", "red_meat"}},
+        {"name": "lamb (lean cut, small portion)", "tags": {"meat", "red_meat"}},
+        {"name": "sardines", "tags": {"fish"}},
+        {"name": "tuna", "tags": {"fish"}},
+        {"name": "sea bream (dorade)", "tags": {"fish"}},
+        {"name": "sea bass (loup)", "tags": {"fish"}},
+        {"name": "mackerel", "tags": {"fish"}},
+        {"name": "shrimp", "tags": {"seafood"}},
+        {"name": "calamari", "tags": {"seafood"}},
+        {"name": "eggs", "tags": {"egg"}},
+        {"name": "chickpeas", "tags": {"legume"}},
+        {"name": "lentils", "tags": {"legume"}},
+        {"name": "white beans", "tags": {"legume"}},
+        {"name": "fava beans (ful)", "tags": {"legume"}},
+        {"name": "fresh ricotta (ricotta / jben)", "tags": {"dairy"}},
+        {"name": "plain yogurt / leben", "tags": {"dairy"}},
+    ],
+    "vegetable": [
+        {"name": "spinach", "tags": set()},
+        {"name": "zucchini", "tags": set()},
+        {"name": "eggplant", "tags": set()},
+        {"name": "peppers", "tags": set()},
+        {"name": "tomatoes", "tags": set()},
+        {"name": "carrots", "tags": set()},
+        {"name": "green beans", "tags": set()},
+        {"name": "artichokes", "tags": set()},
+        {"name": "cauliflower", "tags": set()},
+        {"name": "broccoli", "tags": set()},
+        {"name": "fennel", "tags": set()},
+        {"name": "cabbage", "tags": set()},
+        {"name": "peas", "tags": set()},
+        {"name": "pumpkin (squash)", "tags": {"starchy"}},
+        {"name": "okra", "tags": set()},
+        {"name": "beetroot", "tags": {"starchy"}},
+        {"name": "Swiss chard (blette)", "tags": set()},
+        {"name": "cucumber and fresh herbs", "tags": set()},
+    ],
+    "grain": [
+        {"name": "barley (chaïr)", "tags": {"gluten"}},
+        {"name": "bulgur (borghol)", "tags": {"gluten"}},
+        {"name": "whole-wheat couscous", "tags": {"gluten"}},
+        {"name": "frik (green wheat)", "tags": {"gluten"}},
+        {"name": "brown rice", "tags": set()},
+        {"name": "oats", "tags": {"gluten"}},
+        {"name": "whole-grain bread (small portion)", "tags": {"gluten"}},
+        {"name": "potatoes (boiled or baked)", "tags": {"starchy"}},
+        {"name": "sweet potato", "tags": {"starchy"}},
+        {"name": "quinoa", "tags": set()},
+        {"name": "whole-wheat pasta", "tags": {"gluten"}},
+    ],
+    "method": [
+        {"name": "grilled", "tags": set()},
+        {"name": "oven-baked", "tags": set()},
+        {"name": "steamed", "tags": set()},
+        {"name": "slow-cooked stew (marqa)", "tags": set()},
+        {"name": "stuffed vegetables (mahchi)", "tags": set()},
+        {"name": "pan-cooked with little olive oil", "tags": set()},
+        {"name": "cold dish / bowl", "tags": set()},
+        {"name": "tajine (Tunisian baked egg dish)", "tags": {"egg"}},
+        {"name": "wrap or open sandwich", "tags": {"gluten"}},
+        {"name": "light soup", "tags": {"soup"}},
+    ],
+    "style": [
+        "Tunisian home cooking",
+        "Tunisian coastal (Sfax / Sousse / Monastir) style",
+        "Southern Tunisian style",
+        "Mediterranean",
+        "Moroccan / Algerian inspired",
+        "Middle-Eastern inspired",
+        "simple quick weekday meal",
+        "meal-prep friendly",
+    ],
+}
+
+# Substrings of medical_conditions / notes -> tags to exclude.
+MEAL_MIX_CONDITION_RULES = [
+    (("celiac", "coeliac", "cœliaque", "coeliaque", "gluten", "سيلياك", "الغلوتين", "غلوتين"), {"gluten"}),
+    (("lactose", "dairy", "lait", "حليب", "اللاكتوز", "لاكتوز"), {"dairy"}),
+    (("fish allerg", "allergie au poisson", "allergic to fish", "حساسية السمك"), {"fish", "seafood"}),
+    (("seafood", "shellfish", "fruits de mer", "crustac", "مأكولات بحرية"), {"seafood"}),
+    (("egg allerg", "allergie aux oeufs", "allergie aux œufs", "حساسية البيض"), {"egg"}),
+    (("gout", "goutte", "نقرس", "uric", "urique"), {"red_meat", "seafood"}),
+    (("cholesterol", "cholestérol", "كوليسترول", "الكوليسترول", "cardiac", "heart", "cardiaque", "قلب"), {"red_meat"}),
+    (("kidney", "rénal", "renal", "rein", "كلى", "الكلى"), {"red_meat"}),
+    (("vegetarian", "végétarien", "vegetarien", "نباتي"), {"meat", "fish", "seafood"}),
+    (("vegan", "végétalien", "vegane", "نباتي صرف"), {"meat", "fish", "seafood", "egg", "dairy"}),
+]
+
+# Main dish names looked for in the last 14 days of meal titles.
+RECENT_DISH_KEYWORDS = {
+    "chorba": ("chorba", "chorbа", "شربة", "شوربة"),
+    "salade mechouia": ("mechouia", "mechouia", "méchouia", "مشوية"),
+    "lablabi": ("lablabi", "لبلابي"),
+    "ojja": ("ojja", "عجة"),
+    "couscous": ("couscous", "كسكسي", "كسكس"),
+    "mloukhia": ("mloukhia", "ملوخية"),
+    "kafteji": ("kafteji", "كفتاجي"),
+    "brik": ("brik", "بريك"),
+    "tajine": ("tajine", "tagine", "طاجين"),
+    "frik soup": ("frik", "فريك"),
+    "omelette": ("omelette", "omelet", "أومليت"),
+    "grilled fish": ("grilled fish", "poisson grillé", "سمك مشوي"),
+    "grilled chicken": ("grilled chicken", "poulet grillé", "دجاج مشوي"),
+    "lentil dish": ("lentil", "lentille", "عدس"),
+    "chickpea dish": ("chickpea", "pois chiche", "حمص"),
+    "tuna salad": ("tuna salad", "salade de thon", "سلطة تونة", "سلطة بالتن"),
+}
+
+# Generic categories: only blocked when they keep coming back.
+RECENT_CATEGORY_KEYWORDS = {
+    "salad": ("salad", "salade", "slata", "سلطة"),
+    "soup": ("soup", "soupe", "chorba", "شربة", "شوربة"),
+}
+RECENT_CATEGORY_LIMIT = 3
+
+
+def _meal_texts(recent_recommendations) -> list[str]:
+    meals = []
+    if isinstance(recent_recommendations, dict):
+        meals = recent_recommendations.get("meal_recommendations") or []
+    elif isinstance(recent_recommendations, list):
+        meals = recent_recommendations
+    texts = []
+    for meal in meals:
+        if isinstance(meal, dict):
+            texts.append(" ".join(str(meal.get(k) or "") for k in ("title", "recommendation")).lower())
+        else:
+            texts.append(str(meal).lower())
+    return texts
+
+
+def recent_dishes_to_avoid(recent_recommendations) -> list[str]:
+    texts = _meal_texts(recent_recommendations)
+    avoid = []
+    for dish, words in RECENT_DISH_KEYWORDS.items():
+        if any(any(w in text for w in words) for text in texts):
+            avoid.append(dish)
+    for category, words in RECENT_CATEGORY_KEYWORDS.items():
+        count = sum(1 for text in texts if any(w in text for w in words))
+        if count >= RECENT_CATEGORY_LIMIT:
+            avoid.append(f"any {category} as a main dish")
+    return avoid
+
+
+def build_daily_meal_mix(merged_profile: dict, recent_recommendations=None) -> dict:
+    """Profile-safe random ingredients for today, stable for a user and a day."""
+    profile = merged_profile or {}
+    text = " ".join([
+        _conditions_text(profile),
+        " ".join(str(n) for n in (profile.get("notes") or [])).lower(),
+    ])
+
+    excluded = set()
+    for terms, tags in MEAL_MIX_CONDITION_RULES:
+        if any(term in text for term in terms):
+            excluded |= tags
+
+    goals = profile.get("goals") or []
+    goals_text = " ".join(goals).lower() if isinstance(goals, list) else str(goals).lower()
+    bmi = _to_float(profile.get("bmi"))
+    diabetic = any(t in text for t in ("diabet", "diabète", "سكري", "السكر", "glyc"))
+    weight_loss = "weight_loss" in goals_text or "weight loss" in goals_text or (bmi is not None and bmi >= 25)
+    if diabetic or weight_loss:
+        excluded.add("starchy")
+
+    rng = random.Random(f"{profile.get('user_id') or 'anon'}-{date.today().isoformat()}")
+
+    def pick(pool, count=1):
+        options = [o for o in pool if not (o["tags"] & excluded)] or pool
+        chosen = rng.sample(options, min(count, len(options)))
+        return [o["name"] for o in chosen]
+
+    avoid = recent_dishes_to_avoid(recent_recommendations)
+    methods_pool = MEAL_MIX_POOLS["method"]
+    if any(a.startswith("any soup") for a in avoid):
+        methods_pool = [m for m in methods_pool if "soup" not in m["tags"]]
+
+    return {
+        "proteins": pick(MEAL_MIX_POOLS["protein"], 3),
+        "vegetables": pick(MEAL_MIX_POOLS["vegetable"], 3),
+        "grains_or_starches": pick(MEAL_MIX_POOLS["grain"], 2),
+        "cooking_methods": pick(methods_pool, 2),
+        "style": rng.choice(MEAL_MIX_POOLS["style"]),
+        "dishes_to_avoid": avoid,
+    }
+
+
 def generate_dynamic_plan_with_llm(
     merged_profile: dict,
     signals: dict,
@@ -3632,6 +3833,7 @@ def generate_dynamic_plan_with_llm(
     recent_recommendations = merged_profile.get(
         "recent_recommendations_14_days", []
     ) or []
+    daily_meal_mix = build_daily_meal_mix(merged_profile, recent_recommendations)
 
     language_instruction = f"""
     STRICT OUTPUT LANGUAGE: {language_name}
@@ -3667,6 +3869,19 @@ Today's daily variation context:
     daily_variation,
     ensure_ascii=False,
 )}
+
+Today's meal ingredients (already filtered for this user's profile):
+{json.dumps(daily_meal_mix, ensure_ascii=False)}
+
+Meal variety rules:
+- Build today's meals mainly around these proteins, vegetables, grains,
+  cooking methods and style. Use them to create real, tasty dishes; you may
+  add common seasonings, herbs, olive oil, onion, garlic or lemon.
+- Do NOT use any dish listed in dishes_to_avoid: the user had them recently.
+- The nutrition_strategy, goals, BMI and medical_conditions always come first.
+  If an ingredient above does not fit them, skip it and choose a suitable one.
+- Invent varied meals: not only soups and salads. Mix bowls, stews, baked
+  dishes, stuffed vegetables, egg dishes, wraps and grilled plates.
 
 Daily variation rules:
 - Keep the same health, nutrition and exercise strategy.
@@ -3935,15 +4150,6 @@ Cultural adaptation rules:
 - Keep the recommendations compatible with the nutrition_strategy.
 - You may suggest traditional Tunisian dishes with healthier adaptations.
 
-Examples:
-- Couscous with vegetables and lean chicken instead of high-fat couscous.
-- Lablabi with moderate bread portions and good protein sources.
-- Ojja with vegetables and controlled oil.
-- Slata mechouia with tuna or eggs.
-- Grilled fish with vegetables.
-- Chorba with balanced portions.
-- Frik soup.
-- Healthy Tunisian salads.
 - Fruits, nuts, yogurt, and dates can be suggested only when compatible with medical conditions. For diabetes, prefer unsweetened yogurt, nuts, and low-glycemic fruits, and avoid adding honey or excessive dates.
 
 For weight loss:
@@ -4066,7 +4272,7 @@ JSON schema:
                     "content": prompt
                 }
             ],
-            temperature=0.5,
+            temperature=0.8,
             response_format={"type": "json_object"},
         )
 
