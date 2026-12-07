@@ -3058,6 +3058,48 @@ def build_product_reason(
         language,
         fixed_reason_key,
     )
+CHAT_PRODUCT_BOOST_DAYS = 14
+CHAT_PRODUCT_BOOST_SKIP_TERMS = (
+    "pregnan", "grossesse", "enceinte", "حامل", "الحمل",
+    "breastfeed", "allaitement", "allaite", "رضاعة", "مرضع",
+)
+
+
+def chat_requested_products(merged_profile: dict, product_names) -> set[str]:
+    """
+    Product names (lower case) the user asked about in the chat during the
+    last CHAT_PRODUCT_BOOST_DAYS days. Skipped during pregnancy or
+    breastfeeding, where supplements need a doctor's advice first.
+    """
+    from datetime import datetime, timedelta, timezone
+
+    conditions_text = _conditions_text(merged_profile or {})
+    if any(term in conditions_text for term in CHAT_PRODUCT_BOOST_SKIP_TERMS):
+        return set()
+
+    known = {str(name).lower().strip() for name in product_names}
+    since = datetime.now(timezone.utc) - timedelta(days=CHAT_PRODUCT_BOOST_DAYS)
+    requested = set()
+
+    for topic in (merged_profile or {}).get("recent_chat_topics", []) or []:
+        created = topic.get("created_at")
+        if created:
+            try:
+                when = datetime.fromisoformat(str(created).replace("Z", "+00:00"))
+                if when.tzinfo is None:
+                    when = when.replace(tzinfo=timezone.utc)
+                if when < since:
+                    continue
+            except ValueError:
+                pass
+        for key in ("detected_product", "recommended_product"):
+            name = str(topic.get(key) or "").lower().strip()
+            if name in known:
+                requested.add(name)
+
+    return requested
+
+
 def score_products(
     product_db: dict,
     signals: dict,
@@ -3078,6 +3120,11 @@ def score_products(
         )
         if str(item).strip()
     }
+
+    # A product the user asked about in the chat counts as a direct signal.
+    direct_product_signals |= chat_requested_products(
+        merged_profile, product_db.keys()
+    )
 
     scored_products = []
 
@@ -4772,6 +4819,7 @@ def build_recommendation_agent_output(user_profile: dict):
                 "intent": c.get("intent"),
                 "detected_product": c.get("detected_product"),
                 "recommended_product": c.get("recommended_product"),
+                "created_at": c.get("created_at"),
             }
             for c in recent_chat_history
             if c.get("intent") not in ["greeting", "thanks", "small_talk", None]
