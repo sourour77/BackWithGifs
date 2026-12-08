@@ -644,6 +644,14 @@ CATEGORY_KEYWORDS: dict[str, set[str]] = {
     "detox kebda": {"Liver Detox"},
     "produit lel kebda": {"Liver Detox"},
     "haja lel kebda": {"Liver Detox"},
+    "khoumoul": {"Liver Detox"},
+    "khmoul": {"Liver Detox"},
+    "khomoul": {"Liver Detox"},
+    "fachla": {"Liver Detox"},
+    "fechla": {"Liver Detox"},
+    "fashla": {"Liver Detox"},
+    "خمول": {"Liver Detox"},
+    "فشلة": {"Liver Detox"},
 
     # ==========================================================
     # SLIM PACK
@@ -806,6 +814,18 @@ CATEGORY_KEYWORDS: dict[str, set[str]] = {
     "nheb nna9es dokhan": {"Lung Detox"},
     "nheb nbatal dokhan": {"Lung Detox"},
     "nheb nbatel dokhan": {"Lung Detox"},
+    "ndakhen": {"Lung Detox"},
+    "nedakhen": {"Lung Detox"},
+    "ndakhan": {"Lung Detox"},
+    "netkayef": {"Lung Detox"},
+    "netkayf": {"Lung Detox"},
+    "netkeyef": {"Lung Detox"},
+    "nkayef": {"Lung Detox"},
+    "dukhan": {"Lung Detox"},
+    "ندخن": {"Lung Detox"},
+    "نتكيف": {"Lung Detox"},
+    "نكيف": {"Lung Detox"},
+    "دخان": {"Lung Detox"},
 
     # ==========================================================
     # BERBERINE & CEYLON CINNAMON
@@ -862,6 +882,61 @@ CATEGORY_KEYWORDS: dict[str, set[str]] = {
     "nheb l7low": {"Berberine & Ceylon Cinnamon"},
     "chahiya lel sokker": {"Berberine & Ceylon Cinnamon"},
 }
+
+# Everyday words (Tunisian, French, Arabic, English) for each product's use.
+# Matched as substrings, so only distinctive words of 4+ letters. Added
+# only when the word is not already mapped above.
+EXTRA_CATEGORY_KEYWORDS: dict[str, list[str]] = {
+    "Psyllium": [
+        "psyllium", "pisilium", "bsilium", "سيليوم", "بسيليوم", "بذور القطونة", "قطونة",
+        "constipation", "constipé", "constipée", "transit", "transit intestinal",
+        "fibres", "fibre soluble", "satiété", "rassasié", "coupe-faim",
+        "fiber", "satiety", "full longer", "bowel",
+        "imsek", "msakra", "karchi msakra", "ma nemchich lel toilette", "ma nokhrejch",
+        "nchbaa", "nechbaa", "nchbe3", "ndhal chab3an", "nekel barcha",
+        "إمساك", "الإمساك", "عندي إمساك", "ألياف", "الألياف", "الشبع", "نحس بالشبع",
+    ],
+    "Berberine & Ceylon Cinnamon": [
+        "prédiabète", "prediabete", "prediabetes", "pré-diabète",
+        "sucre élevé", "hyperglycémie", "blood sugar", "sugar cravings", "insulin resistance",
+        "sokkri", "sokri", "3andi sokker", "andi sokker", "sokker tale3", "sokker metle3",
+        "مرض السكري", "السكري", "سكري", "مقاومة الأنسولين", "الأنسولين", "نسبة السكر",
+        "الرغبة في السكر", "نحب الحلو", "الحلويات",
+    ],
+    "Colon Detox": [
+        "ballonnement", "ballonnements", "ventre gonflé", "gaz intestinaux", "flatulence",
+        "colon irritable", "côlon irritable", "mauvaise digestion", "digestion lente",
+        "bloating", "bloated", "stomach gas", "slow digestion", "irritable bowel",
+        "kerchi tentfakh", "karchi tentfakh", "kerchi mentfkha", "ntfakh", "nentfakh",
+        "ghazet", "gazet", "riyah", "rih fi kerchi", "hadhm", "hadhem t9il",
+        "انتفاخ", "الانتفاخ", "نفخة", "غازات", "الغازات", "القولون", "القولون العصبي",
+        "سوء الهضم", "عسر الهضم", "الهضم",
+    ],
+    "Slim Pack": [
+        "maigrir", "perdre du poids", "perte de poids", "minceur", "mincir", "kilos en trop",
+        "lose weight", "weight loss", "slimming", "burn fat",
+        "nheb nkhess", "nheb nnaqes", "nheb nna9es fel miz", "nna9es kilo", "nkhess",
+        "rajim", "regime", "régime", "smina", "kerchi kbira",
+        "إنقاص الوزن", "خسارة الوزن", "تخسيس", "التخسيس", "رجيم", "حمية", "السمنة",
+        "الكرش", "دهون البطن", "نحب ننقص",
+    ],
+    "Liver Detox": [
+        "fatigue chronique", "fatigué", "fatiguée", "foie gras", "stéatose",
+        "tired all the time", "fatty liver",
+        "kebda", "kibda", "الكبد", "كبدي", "الكبد الدهني", "تعب دائم", "تعبان", "ديما تعبان",
+        "dima ta3ban", "dima tayeh", "na3ess barcha",
+    ],
+    "Lung Detox": [
+        "fumer", "je fume", "arrêter la cigarette", "smoker", "quit smoking",
+        "souffle court", "essoufflé", "toux", "cough", "short of breath",
+        "nkoh", "ka7a", "kaha", "na9tou3 nafsi", "nafsi ma9tou3", "سعال", "كحة", "نهجان",
+    ],
+}
+
+for _product, _words in EXTRA_CATEGORY_KEYWORDS.items():
+    for _word in _words:
+        CATEGORY_KEYWORDS.setdefault(_word, {_product})
+
 
 for _alias_product, _aliases in PRODUCT_ALIASES.items():
     for _alias in _aliases:
