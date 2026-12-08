@@ -4186,6 +4186,27 @@ Never change:
 Do not generate an exercise that conflicts with the user's medical conditions,
 age, BMI, activity level, consistency, or today's selected focus.
 Do not recommend unsafe exercises. Medical conditions always override fitness goals.
+
+Tunisian food words (only when the output language is Arabic):
+- Write food names the way Tunisians say them, in Arabic script, not
+  formal/Middle-Eastern words. This is only a naming guide, not a list of
+  foods to choose from: any food is allowed. Examples:
+  zucchini = قرع (not كوسة) · cauliflower = كرنب (not قرنبيط)
+  carrots = سفنارية (not جزر) · peas = جلبانة (not بازلاء)
+  artichokes = قنارية (not خرشوف) · fennel = بسباس (not شمر)
+  okra = قناوية (not بامية) · Swiss chard = سلق · spinach = سبناخ
+  eggplant = بادنجان · tomatoes = طماطم · peppers = فلفل
+  potatoes = بطاطا · cucumber = فقوس · pumpkin = قرع أحمر
+  turkey = دندون (not ديك رومي) · sea bream = وراطة · sea bass = قاروص
+  mackerel = سكمبري · sardines = سردينة · calamari = قلمار · shrimp = قمبري
+  chickpeas = حمص / لبلابي · fava beans = فول · lentils = عدس
+  barley = شعير · bulgur = برغل · oats = شوفان
+  yogurt = ياغرت · leben = لبن · ricotta = ريكوتة
+- Use Tunisian dish names when they fit (مرقة، طاجين، عجة، كسكسي، مقرونة،
+  سلاطة مشوية، شربة، لبلابي، كفتاجي خفيف…) but follow dishes_to_avoid.
+- For any food not listed, use the name most Tunisians use at home.
+- Keep sentences in clear Arabic; only the food names are Tunisian.
+
 Cultural adaptation rules:
 - Adapt meal recommendations to Tunisian food culture when appropriate.
 - Meal recommendations generated in the same response must be meaningfully
